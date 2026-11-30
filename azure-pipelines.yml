@@ -1,0 +1,54 @@
+# africa-fsu-connect quality gate — Azure DevOps est le seul moteur CI (décision du
+# propriétaire, modèle : mission-maestro/azure-pipelines.yml, pipeline maestro-quality).
+# GitHub sert uniquement à héberger le code.
+#
+# Installation depuis package-lock.json (le bun.lockb généré par Lovable pointe vers un
+# cache npm privé). Chaque contrôle s'exécute même si le précédent a échoué, afin que
+# chaque run donne le bilan complet des étapes OK/KO.
+trigger:
+  branches:
+    include:
+      - main
+pr:
+  branches:
+    include:
+      - main
+
+name: africa-fsu-connect-quality-$(Date:yyyyMMdd)$(Rev:.r)
+
+pool:
+  vmImage: ubuntu-22.04
+
+variables:
+  CI: 'true'
+
+jobs:
+  - job: quality
+    displayName: 'TypeScript, lint, tests, build'
+    timeoutInMinutes: 20
+    steps:
+      - checkout: self
+        clean: true
+
+      - task: NodeTool@0
+        displayName: 'Node.js 22'
+        inputs:
+          versionSpec: '22.x'
+
+      - bash: npm ci --no-audit --no-fund
+        displayName: 'Install locked dependencies'
+
+      - bash: npx tsc --noEmit -p tsconfig.app.json
+        displayName: 'TypeScript'
+
+      - bash: npm run lint
+        displayName: 'ESLint'
+        condition: succeededOrFailed()
+
+      - bash: npx vitest run
+        displayName: 'Unit and integration tests (vitest)'
+        condition: succeededOrFailed()
+
+      - bash: npm run build
+        displayName: 'Production build'
+        condition: succeededOrFailed()
